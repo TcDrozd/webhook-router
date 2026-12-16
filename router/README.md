@@ -41,7 +41,24 @@ destinations:
     url: http://internal-service:8080/webhook
     auth_env: MY_SERVICE_TOKEN  # optional
     timeout_seconds: 30
+  my-service.stale:
+    method: GET
+    url: http://internal-service:8080/api/stale
+    allowed_params: [days]  # optional, see below
 ```
+
+#### Query parameters
+A route's `allowed_params` lists the query parameters callers may set on it. Callers send them in an optional `params` object next to `payload`:
+```json
+{"destination": "my-service.stale", "params": {"days": 10}, "payload": {}}
+```
+The router requests `/api/stale?days=10`. Without `params`, it requests the route's `url` exactly as written.
+
+- Routes without `allowed_params` accept no params.
+- The router returns 400 if `params` is not an object, contains a name that isn't in the list, or has a value that isn't a string, number or boolean (`null` is rejected). Booleans are sent as `true` and `false`.
+- Query values fixed in the `url` still apply, and `params` are added after them.
+- Don't put a default for an allowed param in the `url`; let the destination service supply it. `?days=14` plus `"days": 10` would give `?days=14&days=10`, and many frameworks read the first value. The router refuses to start if it finds this.
+- Params only fill the query string. Path segments are still fixed in the `url`.
 
 ## Deployment
 
@@ -111,6 +128,7 @@ docker stats $(docker-compose --profile router ps -q)
 **Container fails to start:**
 - Check `.env` file exists and `ROUTER_INGRESS_KEY` is set
 - Verify `routes.yml` is valid YAML and contains required fields
+- Check that no route sets one of its `allowed_params` in its `url`
 - Check logs: `docker-compose --profile router logs router`
 
 **Authentication failures:**

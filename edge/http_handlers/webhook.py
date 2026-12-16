@@ -3,7 +3,7 @@ from typing import Callable
 
 from flask import Blueprint, Response, jsonify, request
 
-from adapters import IngressError, IngressMessage
+from adapters import UNSET, IngressError, IngressMessage
 from adapters import native as native_adapter
 from adapters import tailscale as tailscale_adapter
 from config.settings import EdgeConfig
@@ -61,6 +61,8 @@ def create_edge_blueprint(config: EdgeConfig, router_forwarder: RouterForwarder,
         )
 
         body = {'destination': message.destination, 'payload': message.payload}
+        if message.params is not UNSET:
+            body['params'] = message.params
 
         try:
             router_response = router_forwarder.forward(

@@ -3,6 +3,9 @@
 from dataclasses import dataclass
 from typing import Any
 
+# Marks an envelope field the caller did not send, as distinct from null.
+UNSET: Any = object()
+
 
 @dataclass(frozen=True)
 class IngressMessage:
@@ -17,6 +20,8 @@ class IngressMessage:
     destination: str
     payload: Any
     source: str
+    # Optional query parameters. The router validates them, not the edge.
+    params: Any = UNSET
 
 
 class IngressError(Exception):

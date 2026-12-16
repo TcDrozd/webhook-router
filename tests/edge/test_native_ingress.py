@@ -36,6 +36,24 @@ def test_valid_request_forwards_to_router(make_edge_client):
     assert call['correlation_id']
 
 
+@pytest.mark.parametrize('params', [{'days': 10}, {}, None, 'days=10'], ids=['object', 'empty', 'null', 'string'])
+def test_params_are_forwarded_unvalidated(make_edge_client, params):
+    """The router knows each route's allowlist, so it does the rejecting."""
+    client, forwarder, _ = make_edge_client()
+
+    client.post(
+        '/webhook',
+        headers=auth(),
+        json={'destination': 'repowatcher.stale', 'params': params, 'payload': {}},
+    )
+
+    assert forwarder.calls[0]['body'] == {
+        'destination': 'repowatcher.stale',
+        'params': params,
+        'payload': {},
+    }
+
+
 def test_router_response_is_proxied_verbatim(make_edge_client):
     forwarder = FakeForwarder(
         response=FakeResponse(content=b'{"upstream": true}', status_code=201)

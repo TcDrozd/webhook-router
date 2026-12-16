@@ -1,5 +1,5 @@
 import os
-from typing import Dict, Any, Callable
+from typing import Dict, Any, Callable, Optional
 
 import requests
 
@@ -16,9 +16,12 @@ def forward_to_destination(
     payload: Dict[str, Any],
     correlation_id: str,
     log_json: Callable[..., None],
+    params: Optional[Dict[str, Any]] = None,
 ) -> requests.Response:
     """
     Forward a payload to an internal destination and return the upstream response.
+
+    `params` are appended to the route URL's query string.
     """
     forward_headers = {
         'X-Correlation-ID': correlation_id,
@@ -52,6 +55,7 @@ def forward_to_destination(
     response = requests.request(
         method=route_config['method'],
         url=route_config['url'],
+        params=params,
         json=payload,
         headers=forward_headers,
         timeout=route_config['timeout_seconds']

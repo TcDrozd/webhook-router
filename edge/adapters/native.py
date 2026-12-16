@@ -2,8 +2,8 @@
 Native ingress adapter.
 
 The original webhook-router protocol: a bearer token from EDGE_KEYS_FILE plus
-a {"destination": ..., "payload": ...} envelope. This remains the default
-escape hatch for any caller that can speak it.
+a {"destination": ..., "payload": ...} envelope, with optional "params". This
+remains the default escape hatch for any caller that can speak it.
 """
 
 from typing import Dict, Optional
@@ -12,7 +12,7 @@ from flask import request
 
 from config.settings import EdgeConfig
 
-from .types import IngressError, IngressMessage
+from .types import UNSET, IngressError, IngressMessage
 
 
 def adapt(config: EdgeConfig, log_json, correlation_id: str) -> IngressMessage:
@@ -34,6 +34,7 @@ def adapt(config: EdgeConfig, log_json, correlation_id: str) -> IngressMessage:
         destination=body['destination'],
         payload=body['payload'],
         source=edge_key_name,
+        params=body.get('params', UNSET),
     )
 
 

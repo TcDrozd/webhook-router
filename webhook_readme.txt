@@ -207,6 +207,10 @@ curl -X POST https://your-edge-domain.com/webhook \
   }'
 ```
 
+To set query parameters on the destination request, add an optional `params`
+object, such as `"params": {"days": 10}`. Each route lists the names it accepts
+in `allowed_params`; see `router/README.md`.
+
 ### Tailscale ingress (POST /tailscale)
 
 Tailscale controls its own request format, so it gets an adapter. Create the
