@@ -336,6 +336,7 @@ this is the case. Native ingress is unaffected.
 
 ```
 webhook-router/
+├── .github/workflows/ci.yml    # Runs both test suites on PRs and main
 ├── edge/
 │   ├── app.py                  # Application factory
 │   ├── adapters/               # Ingress adapters
@@ -372,6 +373,7 @@ webhook-router/
 ├── docker-compose.yml          # (gitignored)
 ├── nginx_config.yml
 ├── pytest.ini
+├── README.md
 ├── requirements-dev.txt
 ├── run_tests.sh                # Unit tests
 └── test_script.sh              # Live smoke test
