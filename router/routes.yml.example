@@ -71,6 +71,17 @@ destinations:
     url: http://192.168.1.75:5000/events  # Replace with your custom service IP/port
     timeout_seconds: 20
 
+  # Example: Read with optional query parameters
+  # Callers may send "params": {"days": 10}, which becomes ?days=10. Only the
+  # names listed in allowed_params are accepted; without the list, none are.
+  # Leave defaults for these names to the service: the router won't start if one
+  # is also set in the url.
+  reports.stale:
+    method: GET
+    url: http://192.168.1.75:5000/api/stale  # Replace with your service IP/port
+    allowed_params: [days]
+    timeout_seconds: 10
+
   # Example: Service with different HTTP method
   status-checker:
     method: GET

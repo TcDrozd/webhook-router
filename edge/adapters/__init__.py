@@ -12,4 +12,4 @@ Adapters are plain modules exposing a single function:
 There is deliberately no registry, base class, or discovery mechanism.
 """
 
-from .types import IngressError, IngressMessage  # noqa: F401
+from .types import UNSET, IngressError, IngressMessage  # noqa: F401

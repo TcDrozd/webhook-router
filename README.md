@@ -11,9 +11,9 @@ Internet → Edge (Oracle VM) → Tailscale → Router (Home LAN) → Internal S
 
 The edge exposes one or more **ingress adapters**. Each adapter authenticates
 and parses one external protocol, then reduces the request to a canonical
-`{destination, payload}` message. Everything past that point is identical
-regardless of which adapter handled the request, and the router never learns
-which one did.
+message: `destination`, `payload` and, for native callers, optional `params`.
+Everything past that point is identical regardless of which adapter handled the
+request, and the router never learns which one did.
 
 ```
 external request
@@ -24,7 +24,7 @@ external request
 │                     │   tailscale  → Tailscale-Webhook-Signature + event batch
 └──────────┬──────────┘
            ▼
-    IngressMessage(destination, payload, source)
+    IngressMessage(destination, payload, source, params)
            ▼
      RouterForwarder            (adds ROUTER_INGRESS_KEY)
 ═══════════╪══════════ tailnet boundary
@@ -61,6 +61,7 @@ nano edge/.env
 nano router/.env
 nano router/routes.yml
 nano secrets/edge_keys.json
+nano docker-compose.yml         # set the path of the edge_keys.json mount
 ```
 
 ### 2. Local Testing
@@ -94,9 +95,11 @@ docker run -d \
   webhook-edge
 ```
 
-Configure nginx to proxy HTTPS → the published edge port. nginx forwards
-arbitrary paths, so `/webhook` and `/tailscale` both work with no extra
-upstream, service, or open port.
+Configure nginx to proxy HTTPS → the published edge port. `nginx_config.yml` is
+a starting point: change its `upstream` port from 8080 to 8090 to match the
+command above, and set `server_name` and the certificate paths for your domain.
+nginx forwards arbitrary paths, so `/webhook` and `/tailscale` both work with no
+extra upstream, service, or open port.
 
 #### Router Service (Home LAN)
 
@@ -120,8 +123,10 @@ Tailscale IP in production: `-p 100.x.x.x:8091:8080`
 ### Edge Service (.env)
 
 ```bash
-# Path to the JSON file holding the edge keys (see below)
-EDGE_KEYS_FILE=/run/secrets/edge_keys.json
+# Path to the JSON file holding the edge keys (see below). Use a path that works
+# on the host: test_script.sh reads it from the repo root. Inside the container,
+# the compose file and the docker run command above override it.
+EDGE_KEYS_FILE=secrets/edge_keys.json
 
 # Router endpoint (Tailscale IP)
 ROUTER_URL=http://100.64.1.5:8091/ingest
@@ -136,6 +141,9 @@ TAILSCALE_WEBHOOK_SECRET=
 # Optional settings
 REQUEST_TIMEOUT=30
 MAX_BODY_SIZE_MB=1
+
+# Read but not enforced yet. Rate-limit in nginx instead; see the end of
+# nginx_config.yml.
 RATE_LIMIT_PER_MINUTE=100
 ```
 
@@ -206,6 +214,10 @@ curl -X POST https://your-edge-domain.com/webhook \
     }
   }'
 ```
+
+To set query parameters on the destination request, add an optional `params`
+object, such as `"params": {"days": 10}`. Each route lists the names it accepts
+in `allowed_params`; see `router/README.md`.
 
 ### Tailscale ingress (POST /tailscale)
 
@@ -279,17 +291,19 @@ docker logs -f webhook-router
 
 ## Status Codes
 
+When the internal service responds, its status code and body are passed through
+unchanged, including errors. The edge and router return these themselves:
+
 | Code | Meaning |
 |------|---------|
-| 200 | Success - internal service responded OK |
-| 400 | Bad Request - missing destination or invalid JSON |
+| 400 | Bad Request - invalid JSON, missing destination or payload, or params the route doesn't accept |
 | 401 | Unauthorized - invalid/missing bearer token, or bad Tailscale signature |
 | 404 | Not Found - unknown destination |
-| 413 | Payload Too Large - body exceeded MAX_BODY_SIZE_MB |
+| 413 | Payload Too Large - /tailscale body exceeded MAX_BODY_SIZE_MB (/webhook returns 400 for this) |
 | 500 | Internal Error - edge/router failure |
-| 502 | Bad Gateway - internal service returned error |
+| 502 | Bad Gateway - router or internal service unreachable |
 | 503 | Unavailable - /tailscale requested but TAILSCALE_WEBHOOK_SECRET is unset |
-| 504 | Gateway Timeout - internal service timeout |
+| 504 | Gateway Timeout - router or internal service timed out |
 
 ## Troubleshooting
 
@@ -322,6 +336,7 @@ this is the case. Native ingress is unaffected.
 
 ```
 webhook-router/
+├── .github/workflows/ci.yml    # Runs both test suites on PRs and main
 ├── edge/
 │   ├── app.py                  # Application factory
 │   ├── adapters/               # Ingress adapters
@@ -343,6 +358,7 @@ webhook-router/
 │   ├── logging_utils.py
 │   ├── Dockerfile
 │   ├── requirements.txt
+│   ├── README.md               # Router runbook and query parameters
 │   ├── .env.example
 │   ├── routes.yml.example
 │   └── routes.yml              # (gitignored)
@@ -352,10 +368,12 @@ webhook-router/
 ├── tests/
 │   ├── helpers.py
 │   ├── edge/                   # Native + Tailscale ingress tests
-│   └── router/                 # Ingest routing tests
+│   └── router/                 # Ingest, params and route loading tests
 ├── docker-compose.example.yml
+├── docker-compose.yml          # (gitignored)
 ├── nginx_config.yml
 ├── pytest.ini
+├── README.md
 ├── requirements-dev.txt
 ├── run_tests.sh                # Unit tests
 └── test_script.sh              # Live smoke test
@@ -387,3 +405,4 @@ After MVP is running:
 - Implement hot-reload for routes.yml
 - Implement the advertised EDGE_KEYS_PEPPER / EDGE_KEYS_RELOAD_SECONDS options
   (currently present in .env.example but not read by the code)
+- Enforce RATE_LIMIT_PER_MINUTE (read by the edge but never applied)

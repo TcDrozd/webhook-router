@@ -13,11 +13,13 @@ ROUTES = {
         'url': 'http://wikimgr.internal:8000/append',
         'auth_env': None,
         'timeout_seconds': 10,
+        'allowed_params': [],
     },
     'tailscale': {
         'method': 'POST',
         'url': 'http://notifier.internal:9000/tailscale',
         'auth_env': None,
         'timeout_seconds': 10,
+        'allowed_params': [],
     },
 }

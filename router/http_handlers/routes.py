@@ -1,4 +1,4 @@
-from typing import Dict, Any, Callable
+from typing import Dict, Any, Callable, List
 
 import requests
 from flask import Blueprint, jsonify, request, Response
@@ -7,6 +7,30 @@ from services.auth import validate_bearer_token
 from services.forwarder import forward_to_destination
 
 LogJsonFn = Callable[..., None]
+
+
+def _parse_params(raw_params: Any, allowed_params: List[str]) -> Dict[str, Any]:
+    """
+    Validate caller-supplied query parameters against the route's allowlist.
+
+    Raises ValueError with a client-facing message if they are not acceptable.
+    """
+    if not isinstance(raw_params, dict):
+        raise ValueError('"params" must be an object')
+
+    disallowed = sorted(set(raw_params) - set(allowed_params))
+    if disallowed:
+        raise ValueError(f'Parameters not allowed for this destination: {", ".join(disallowed)}')
+
+    params = {}
+    for name, value in raw_params.items():
+        # null is rejected too: requests would drop it without telling the caller.
+        if not isinstance(value, (str, int, float)):
+            raise ValueError(f'Parameter "{name}" must be a string, number or boolean')
+        # Send JSON's true/false rather than Python's True/False.
+        params[name] = str(value).lower() if isinstance(value, bool) else value
+
+    return params
 
 
 def create_router_blueprint(
@@ -55,10 +79,21 @@ def create_router_blueprint(
             return jsonify({'error': f'Unknown destination: {destination}'}), 404
 
         route_config = routes[destination]
+
+        params = None
+        if 'params' in body:
+            try:
+                params = _parse_params(body['params'], route_config['allowed_params'])
+            except ValueError as exc:
+                log_json('warn', correlation_id, 'Invalid params', destination=destination, error=str(exc))
+                return jsonify({'error': str(exc)}), 400
+
         log_json('info', correlation_id, 'Received from edge', destination=destination)
 
         try:
-            response = forward_to_destination(destination, route_config, payload, correlation_id, log_json)
+            response = forward_to_destination(
+                destination, route_config, payload, correlation_id, log_json, params=params
+            )
 
             return Response(
                 response.content,
